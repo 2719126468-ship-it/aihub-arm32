@@ -46,9 +46,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
+    </application>
         <!-- 允许从 WebView 里的 http 链接拉起系统浏览器（Android 11 包可见性） -->
-        <queries>
+    <queries>
             <intent>
                 <action android:name="android.intent.action.VIEW" />
                 <data android:scheme="https" />
@@ -69,6 +69,5 @@
                 <action android:name="android.intent.action.GET_CONTENT" />
                 <data android:mimeType="*/*" />
             </intent>
-        </queries>
-    </application>
+    </queries>
 </manifest>
