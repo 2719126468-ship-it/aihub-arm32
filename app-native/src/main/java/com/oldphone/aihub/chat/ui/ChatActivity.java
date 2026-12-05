@@ -1,5 +1,6 @@
 package com.oldphone.aihub.chat.ui;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Menu;
@@ -27,15 +28,14 @@ import com.oldphone.aihub.chat.net.ChatCallback;
 import com.oldphone.aihub.chat.net.ChatClient;
 import com.oldphone.aihub.chat.net.Provider;
 import com.oldphone.aihub.chat.net.Providers;
-
-import java.util.List;
+import com.oldphone.aihub.chat.net.RequestContext;
 
 /**
  * 对话界面：发送 / 流式接收 / 停止 / 清空。
  *
  * 状态机：
  *   IDLE --send--> STREAMING --onComplete/onError/onCancelled--> IDLE
- * STREAMING 期间发送按钮变为"停止"，避免并发请求。
+ * STREAMING 期间发送按钮变成「停止」，避免并发请求。
  */
 public class ChatActivity extends AppCompatActivity {
 
@@ -66,10 +66,11 @@ public class ChatActivity extends AppCompatActivity {
         String id = getIntent().getStringExtra(EXTRA_CONVERSATION_ID);
         conversation = id == null ? null : store.findById(id);
         if (conversation == null) {
-            conversation = new Conversation(providerSettings.getActiveProviderId(),
-                    providerSettings.resolveModel(providerSettings.getActiveProvider()));
+            conversation = new Conversation(providerSettings.getActiveProviderId(), "");
             store.save(conversation);
         }
+        // 恢复服务端会话 id，保证多轮上下文连续
+        client.resetConversation();
 
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
@@ -107,17 +108,29 @@ public class ChatActivity extends AppCompatActivity {
 
     private void updateProviderStatus() {
         Provider p = currentProvider();
-        String model = providerSettings.resolveModel(p);
-        statusText.setText(p.label + " · " + model);
+        statusText.setText(p.label + " · " + providerSettings.resolveModel(p));
     }
 
     // ---------------- 发送 ----------------
 
     private void sendMessage() {
-        String text = input.getText().toString().trim();
+        final String text = input.getText().toString().trim();
         if (TextUtils.isEmpty(text)) {
             return;
         }
+
+        Provider provider = currentProvider();
+        if (provider.requiresWebView()) {
+            new AlertDialog.Builder(this)
+                    .setTitle(provider.label + " 需要页面内签名")
+                    .setMessage("该站点的对话接口签名原语没有下发，纯 Java 直连会被服务端 403。\n\n"
+                            + "请改用 WebView 模式：在主界面的「"
+                            + provider.label + "」页签里直接对话。")
+                    .setPositiveButton("知道了", null)
+                    .show();
+            return;
+        }
+
         input.setText("");
 
         Message userMsg = Message.user(text);
@@ -136,18 +149,7 @@ public class ChatActivity extends AppCompatActivity {
         adapter.append(assistantMsg);
         scrollToBottom();
 
-        Provider provider = currentProvider();
-        String cookie = providerSettings.resolveCookie(provider);
-        String key = providerSettings.resolveKey(provider);
-        if ((provider.authKind == Provider.AuthKind.COOKIE && cookie.isEmpty())
-                || (provider.authKind == Provider.AuthKind.BEARER && key.isEmpty())) {
-            finishAssistantWithError("未配置认证信息，请到设置页填写 "
-                    + (provider.authKind == Provider.AuthKind.COOKIE ? "Cookie" : "Token"));
-            return;
-        }
-
-        setStreaming(true);
-        client.send(provider, providerSettings, conversation.messages, new ChatCallback() {
+        ChatCallback callback = new ChatCallback() {
 
             @Override
             public void onStart() {
@@ -164,8 +166,12 @@ public class ChatActivity extends AppCompatActivity {
             }
 
             @Override
+            public void onReplace(String fullText) {
+                adapter.updateLast(fullText);
+            }
+
+            @Override
             public void onComplete(String fullText) {
-                // 把最终文本写回模型末尾
                 Message last = adapter.lastItem();
                 if (last != null) {
                     conversation.messages.set(conversation.messages.size() - 1,
@@ -195,7 +201,51 @@ public class ChatActivity extends AppCompatActivity {
                 persist();
                 statusText.setText("已停止");
             }
-        });
+        };
+
+        setStreaming(true);
+        startRequest(provider, text, callback);
+    }
+
+    /** 智谱可以先取匿名 token 再发；其余 provider 直接发 */
+    private void startRequest(final Provider provider, final String userText,
+                              final ChatCallback callback) {
+        final RequestContext ctx = buildContext(provider);
+
+        boolean needGuest = "zhipu".equals(provider.id) && ctx.key.isEmpty();
+        if (!needGuest) {
+            client.send(provider, ctx, callback);
+            return;
+        }
+
+        statusText.setText("获取匿名令牌…");
+        new Thread(() -> {
+            final String token = client.fetchZhipuGuestToken(
+                    providerSettings.resolveBaseUrl(provider),
+                    providerSettings.resolveDeviceId());
+
+            runOnUiThread(() -> {
+                if (token.isEmpty()) {
+                    finishAssistantWithError("获取智谱匿名令牌失败，请在设置页填写 Token 或稍后重试");
+                    return;
+                }
+                providerSettings.put(provider.id, "key", token);
+                ctx.key = token;
+                client.send(provider, ctx, callback);
+            });
+        }, "zhipu-guest-token").start();
+    }
+
+    private RequestContext buildContext(Provider provider) {
+        RequestContext ctx = new RequestContext();
+        ctx.baseUrl = providerSettings.resolveBaseUrl(provider);
+        ctx.model = providerSettings.resolveModel(provider);
+        ctx.key = providerSettings.resolveKey(provider);
+        ctx.cookie = providerSettings.resolveCookie(provider);
+        ctx.deviceId = providerSettings.resolveDeviceId();
+        ctx.agentId = providerSettings.resolveAgentId();
+        ctx.messages(conversation.messages);
+        return ctx;
     }
 
     private void finishAssistantWithError(String message) {
@@ -262,7 +312,7 @@ public class ChatActivity extends AppCompatActivity {
             showProviderPicker();
             return true;
         } else if (id == R.id.action_settings) {
-            startActivity(new android.content.Intent(this, SettingsActivity.class));
+            startActivity(new Intent(this, SettingsActivity.class));
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -279,6 +329,7 @@ public class ChatActivity extends AppCompatActivity {
                     }
                     conversation.messages.clear();
                     adapter.submit(conversation.messages);
+                    client.resetConversation();
                     persist();
                     statusText.setText("已清空");
                 })
@@ -289,15 +340,16 @@ public class ChatActivity extends AppCompatActivity {
         final Provider[] all = Providers.ALL;
         String[] labels = new String[all.length];
         for (int i = 0; i < all.length; i++) {
-            labels[i] = all[i].label;
+            labels[i] = all[i].label + (all[i].requiresWebView() ? "（仅 WebView）" : "");
         }
         new AlertDialog.Builder(this)
                 .setTitle("切换服务商")
                 .setItems(labels, (d, which) -> {
                     Provider p = all[which];
                     conversation.providerId = p.id;
-                    conversation.model = providerSettings.resolveModel(p);
                     providerSettings.setActiveProviderId(p.id);
+                    // 换 provider 等于换会话上下文
+                    client.resetConversation();
                     persist();
                     updateProviderStatus();
                     Toast.makeText(this, "已切换到 " + p.label, Toast.LENGTH_SHORT).show();

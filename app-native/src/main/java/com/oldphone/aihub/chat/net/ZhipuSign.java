@@ -95,4 +95,14 @@ public final class ZhipuSign {
 
     /** 匿名 guest token 端点（实测 200，返回 result.access_token） */
     public static final String GUEST_ACCESS_PATH = "/chatglm/user-api/guest/access";
+
+    /** 桌面 Chrome UA：智谱按 UA 推断 X-App-Platform，用桌面 UA 才走 pc 分支 */
+    public static final String UA_DESKTOP =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    + "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+
+    /** 生成一个新的设备 id（32 位 hex，无横线） */
+    public static String newDeviceId() {
+        return nonce();
+    }
 }

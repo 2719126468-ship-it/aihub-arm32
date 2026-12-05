@@ -7,10 +7,11 @@ import androidx.annotation.NonNull;
 
 import com.oldphone.aihub.chat.net.Provider;
 import com.oldphone.aihub.chat.net.Providers;
+import com.oldphone.aihub.chat.net.ZhipuSign;
 
 /**
- * 每个服务商的连接配置：baseUrl / model / token / cookie。
- * 键名形如 "qianwen.baseUrl"，方便整体遍历与清理。
+ * 全局连接配置：每 provider 的 baseUrl / model / token / cookie，
+ * 外加全局 deviceId 与元宝 agentId。
  */
 public final class ProviderSettings {
 
@@ -32,10 +33,11 @@ public final class ProviderSettings {
         sp.edit().putString(providerId + "." + field, value == null ? "" : value).apply();
     }
 
-    /** 当前选中的服务商 id */
+    // ---------------- 当前 provider ----------------
+
     @NonNull
     public String getActiveProviderId() {
-        return sp.getString("active_provider", Providers.CUSTOM.id);
+        return sp.getString("active_provider", Providers.ZHIPU.id);
     }
 
     public void setActiveProviderId(String id) {
@@ -47,7 +49,8 @@ public final class ProviderSettings {
         return Providers.byId(getActiveProviderId());
     }
 
-    /** 解析出实际请求用的 baseUrl（去掉末尾斜杠） */
+    // ---------------- 每 provider 字段 ----------------
+
     @NonNull
     public String resolveBaseUrl(Provider p) {
         String v = get(p.id, "baseUrl", p.defaultBaseUrl).trim();
@@ -67,22 +70,7 @@ public final class ProviderSettings {
         return get(p.id, "key", "");
     }
 
-    /**
-     * 稳定的设备 id：智谱的 x-sign 体系要求 X-Device-Id 跨请求不变，
-     * 否则服务端会判设备漂移并让 guest token 失效。
-     * 首次生成后写进 SharedPreferences，之后一直复用。
-     */
     @NonNull
-    public String resolveDeviceId() {
-        String id = get("global", "device_id", "");
-        if (id != null && id.length() == 32) {
-            return id;
-        }
-        String fresh = java.util.UUID.randomUUID().toString().replace("-", "");
-        put("global", "device_id", fresh);
-        return fresh;
-    }
-
     public String resolveCookie(Provider p) {
         return get(p.id, "cookie", "");
     }
@@ -94,5 +82,31 @@ public final class ProviderSettings {
                 .remove(p.id + ".key")
                 .remove(p.id + ".cookie")
                 .apply();
+    }
+
+    // ---------------- 全局 ----------------
+
+    /**
+     * 设备 id：智谱要求 32 位 hex 且长期稳定（否则判设备漂移），
+     * 千问用它当 ut（utdid）。首次调用生成并持久化。
+     */
+    @NonNull
+    public String resolveDeviceId() {
+        String v = sp.getString("device_id", null);
+        if (v == null || v.length() != 32) {
+            v = ZhipuSign.newDeviceId();
+            sp.edit().putString("device_id", v).apply();
+        }
+        return v;
+    }
+
+    /** 元宝的路由 agentId，主助手默认 naQivTmsDa */
+    @NonNull
+    public String resolveAgentId() {
+        return sp.getString("yuanbao_agent_id", "naQivTmsDa");
+    }
+
+    public void setAgentId(String agentId) {
+        sp.edit().putString("yuanbao_agent_id", agentId == null ? "" : agentId).apply();
     }
 }

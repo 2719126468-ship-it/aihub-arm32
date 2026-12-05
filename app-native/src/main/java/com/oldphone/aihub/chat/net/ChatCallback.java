@@ -11,6 +11,12 @@ public interface ChatCallback {
     /** 收到一段增量文本 */
     void onDelta(String delta);
 
+    /**
+     * 用全量文本覆盖已显示的内容。
+     * 智谱的末帧给的是完整回答而不是增量，这时走这里而不是 onDelta。
+     */
+    void onReplace(String fullText);
+
     /** 正常结束 */
     void onComplete(String fullText);
 

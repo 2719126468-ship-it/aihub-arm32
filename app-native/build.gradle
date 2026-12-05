@@ -9,7 +9,8 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.oldphone.aihub.native'
+        // 与 namespace 保持一致；与主交付物 com.oldphone.aihub 是两个独立安装应用，不会冲突
+        applicationId 'com.oldphone.aihub.chat'
         minSdk 21
         // 与 app-webview 保持一致：33 更贴合旧机 WebView/网络栈行为
         targetSdk 33
@@ -77,4 +78,7 @@ dependencies {
     // SSE 解析纯手写，不引入 okhttp-sse 或任何额外 SSE 库
 
     testImplementation 'junit:junit:4.13.2'
+    // 单测跑在 JVM 上，android.jar 里的 org.json 只是空桩（returnDefaultValues=true 时返回 null），
+    // 必须换成真实实现才能验证请求体/帧解析
+    testImplementation 'org.json:json:20240303'
 }

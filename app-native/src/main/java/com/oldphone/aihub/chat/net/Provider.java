@@ -1,62 +1,62 @@
 package com.oldphone.aihub.chat.net;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 /**
- * 一个模型服务商的配置描述。
+ * 一个服务商的静态描述。
  *
- * 抽象按 docs/api/openai-compat.md 的通用形态设计：
- *   POST {baseUrl}{chatPath}
- *   Header: Content-Type: application/json [+ Authorization: Bearer key] [+ Cookie: cookie]
- *   Body:   {model, stream:true, messages:[{role,content}], ...}
- *   响应:   text/event-stream，每行 "data: {json}"，增量为 choices[0].delta.content
- *
- * 各家差异（body 字段名、增量字段路径）全部收敛到 {@link Providers} 的两个方法里。
+ * 字段全部对应 docs/api/ 下的实测规范（2026-12-05）：
+ *   zhipu   —— chatglm.cn，签名头 + Bearer(guest)，SSE JSON，**匿名可跑通**
+ *   qianwen —— chat2.qianwen.com，query 签名（原语未下发）+ ACS 头，SSE data 数组
+ *   yuanbao —— yuanbao.tencent.com，Cookie + X-ID/X-Token，SSE over XHR
+ *   kimi    —— kimi.com，Connect-RPC length-prefixed frame，Bearer
  */
 public final class Provider {
 
-    /** 服务商 id，用于偏好存储键 */
+    /** 传输形态 */
+    public enum Transport {
+        /** 标准 SSE：每行 "data: {json}"，空行分帧 */
+        SSE_JSON,
+        /** SSE 但 data 里是数组（千问） */
+        SSE_ARRAY,
+        /** Connect-RPC：1 字节 flags + 4 字节大端长度 + payload */
+        CONNECT_JSON
+    }
+
+    /** 鉴权形态 */
+    public enum AuthKind {
+        /** Authorization: Bearer <token>，缺 token 时可自动取匿名 guest token */
+        BEARER_GUEST,
+        /** Cookie 头（Web 端会话） */
+        COOKIE,
+        /** 两者都发 */
+        BOTH,
+        /** 标准 OpenAI 兼容服务 */
+        OPENAI_COMPAT,
+        /** 需要页面内签名，纯 Java 直连走不通（千问） */
+        WEBVIEW_ONLY
+    }
+
     public final String id;
-    /** 显示名 */
     public final String label;
-    /** 默认 baseUrl（设置页可覆盖） */
     public final String defaultBaseUrl;
-    /** 默认 chat 路径 */
     public final String chatPath;
-    /** 默认模型名 */
     public final String defaultModel;
-    /** 认证方式 */
     public final AuthKind authKind;
+    public final Transport transport;
 
     public Provider(String id, String label, String defaultBaseUrl, String chatPath,
-                    String defaultModel, AuthKind authKind) {
+                    String defaultModel, AuthKind authKind, Transport transport) {
         this.id = id;
         this.label = label;
         this.defaultBaseUrl = defaultBaseUrl;
         this.chatPath = chatPath;
         this.defaultModel = defaultModel;
         this.authKind = authKind;
+        this.transport = transport;
     }
 
-    public enum AuthKind {
-        /** Authorization: Bearer <token> */
-        BEARER,
-        /** Cookie 头（Web 端会话） */
-        COOKIE,
-        /** 两者都发（自建反代常用） */
-        BOTH,
-        /** 自定义 OpenAI 兼容服务 */
-        OPENAI_COMPAT
-    }
-
-    public Map<String, String> defaults() {
-        Map<String, String> m = new LinkedHashMap<>();
-        m.put("baseUrl", defaultBaseUrl);
-        m.put("model", defaultModel);
-        m.put("key", "");
-        m.put("cookie", "");
-        return m;
+    /** 该 provider 是否必须由 WebView 完成（签名原语缺失） */
+    public boolean requiresWebView() {
+        return authKind == AuthKind.WEBVIEW_ONLY;
     }
 
     @Override
