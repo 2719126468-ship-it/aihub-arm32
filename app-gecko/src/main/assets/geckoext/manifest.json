@@ -1,0 +1,30 @@
+{
+  "manifest_version": 2,
+  "name": "AIHub Anti-Fingerprint",
+  "version": "1.0.0",
+  "description": "在 document_start 阶段覆盖 navigator / WebGL / plugins 指纹，使 Gecko 内核在站点看来是一个 Chrome 客户端",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "aihub-spoof@oldphone.local",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/spoof.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/gate.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

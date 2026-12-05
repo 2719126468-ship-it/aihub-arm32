@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GeckoView 有自己独立的证书库（omni.ja 里的 NSS + 内置 CA），不读系统的 network-security-config。
+  该文件仅作用于本 App 自身的 Java 层网络（DownloadManager 之外的少量请求），
+  保留它是为了与 app-webview 行为一致：允许明文、信任用户 CA（内网反代自签调试）。
+  要让 GeckoView 信任自签证书，请改用 settings.setEnterpriseRootsEnabled(true)
+  或运行时安装证书到系统用户区。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

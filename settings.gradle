@@ -1,4 +1,6 @@
-// 全局仓库与模块声明：只用 google() + mavenCentral()，不引入任何第三方插件仓库
+// 全局仓库与模块声明：google() + mavenCentral()，外加 Mozilla 的 GeckoView 仓库。
+// maven.mozilla.org 是 GeckoView AAR 的唯一发布源（不是 Maven Central 的镜像），
+// 只有 app-gecko 需要它，但 Gradle 的仓库声明是全局的，只能放这里。
 pluginManagement {
     repositories {
         google()
@@ -12,6 +14,15 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // GeckoView 引擎（org.mozilla.geckoview:geckoview-armeabi-v7a）
+        // 实测坐标：128.0.20240725162350 → AAR 73.4 MB，12 个 armeabi-v7a .so
+        maven {
+            url 'https://maven.mozilla.org/maven2'
+            // 只在这个 group 上尝试，避免 Gradle 对每个依赖都去探测这个仓库
+            content {
+                includeGroup 'org.mozilla.geckoview'
+            }
+        }
     }
 }
 
@@ -21,3 +32,6 @@ rootProject.name = 'ai-oldphone-hub'
 include ':app-webview'
 // 次交付物：OkHttp + 手写 SSE 的原生对话客户端
 include ':app-native'
+// 第三交付物：GeckoView 内置浏览器引擎（**携带 native 库**，面向 armeabi-v7a 旧机）
+// 注意：本模块走的是相反方向的断言 —— APK 里必须有 10 个以上 v7a .so，见 scripts/assert-gecko-bundled.sh
+include ':app-gecko'

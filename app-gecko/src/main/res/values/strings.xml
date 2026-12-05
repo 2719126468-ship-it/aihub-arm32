@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI 聚合 Gecko</string>
+    <string name="tab_qianwen">千问</string>
+    <string name="tab_yuanbao">元宝</string>
+    <string name="tab_kimi">Kimi</string>
+    <string name="tab_zhipu">智谱</string>
+    <string name="tab_custom">自定义</string>
+
+    <string name="action_refresh">刷新</string>
+    <string name="action_ua">User-Agent</string>
+    <string name="action_gate_check">门控自检</string>
+    <string name="action_clear_data">清除站点数据</string>
+    <string name="action_downloads">下载管理</string>
+    <string name="action_edit_url">修改地址</string>
+
+    <string name="error_title">页面加载失败</string>
+    <string name="retry">重试</string>
+    <string name="hint_url">https://example.com</string>
+    <string name="boot_engine">正在启动 Gecko 引擎…</string>
+
+    <string name="ua_desktop">桌面 Chrome</string>
+    <string name="ua_mobile">移动 Chrome</string>
+    <string name="ua_native">原生 Gecko</string>
+    <string name="ua_dialog_title">选择 User-Agent</string>
+    <string name="ua_applied">已切换：%1$s</string>
+
+    <string name="gate_check_running">正在自检门控状态，2 秒后出结果…</string>
+    <string name="gate_check_result">门控 supported=%1$s reason=%2$s</string>
+</resources>

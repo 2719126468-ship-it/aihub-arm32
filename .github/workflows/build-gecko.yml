@@ -1,0 +1,91 @@
+name: build-gecko
+
+# app-gecko：自带 Gecko 引擎的内置浏览器。
+#
+# 和 build.yml 的关键区别：这个模块**故意带 native 库**。
+# 目标机是 32 位 armeabi-v7a + Android 8.1，系统 WebView 停在 Chrome 61，
+# 跑不动四家页面的现代语法。所以必须自带引擎。
+#
+# 因此断言是反过来的：
+#   - lib/armeabi-v7a/ 下的 .so 数必须 >= 10（证明确实打了引擎）
+#   - badging 的 native-code 必须**包含** armeabi-v7a
+#   - minSdk 必须 <= 21
+#
+# 任何一条不过就说明引擎没打进去，退化成系统 WebView，等于白做。
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'app-gecko/**'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - '.github/workflows/build-gecko.yml'
+  pull_request:
+    paths:
+      - 'app-gecko/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GRADLE_VERSION: '8.7'
+  JAVA_VERSION: '17'
+  GECKO_MODULE: app-gecko
+
+jobs:
+  build-gecko:
+    name: build app-gecko
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: 准备 Android SDK
+        run: bash scripts/ci-android-sdk.sh
+
+      - name: 安装 Gradle ${{ env.GRADLE_VERSION }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: 准备签名证书
+        env:
+          KS_B64_SECRET: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          KS_PASS_SECRET: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KS_ALIAS_SECRET: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: bash scripts/ci-signing.sh
+
+      # GeckoView AAR 有 73 MB，第一次构建要下载。缓存 gradle 目录能省掉这个时间。
+      - name: 缓存 Gradle 与 GeckoView 产物
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gecko-${{ hashFiles('**/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gecko-
+
+      - name: 编译 debug
+        run: gradle :${{ env.GECKO_MODULE }}:assembleDebug --stacktrace --no-daemon
+
+      - name: 编译 release
+        run: gradle :${{ env.GECKO_MODULE }}:assembleRelease --stacktrace --no-daemon
+
+      - name: 断言引擎已打进 APK
+        run: bash scripts/assert-gecko-bundled.sh ${{ env.GECKO_MODULE }}
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-oldphone-gecko-${{ github.sha }}
+          path: ${{ env.GECKO_MODULE }}/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 90
