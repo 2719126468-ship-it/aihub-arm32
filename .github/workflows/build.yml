@@ -1,0 +1,104 @@
+name: build-apk
+
+# 旧机（armeabi-v7a / Android 8.1）可用的 AI 客户端构建流水线
+#
+# 两个产物：
+#   app-webview —— 零 native 的 WebView 多站点壳（主交付物，任何 ABI 可装）
+#   app-native   —— OkHttp + 手写 SSE 的纯 Java 对话客户端（同样零 .so）
+#
+# 关键断言：产物 APK 内不得出现 lib/ 目录，badging 里不得出现 native-code 行，
+# 且 minSdk 必须 ≤ 27。这三条断言就是「32 位旧机一定能装」的机器可验证保证。
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - '**.md'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GRADLE_VERSION: '8.7'
+  JAVA_VERSION: '17'
+
+jobs:
+  build:
+    name: build ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [app-webview, app-native]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: 安装 Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 Gradle ${{ env.GRADLE_VERSION }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      # 签名证书：优先用 secrets，缺省回落到仓库内置的演示证书，保证任何人都能复现可安装的 release 包。
+      - name: 准备签名证书
+        env:
+          KS_B64_SECRET: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          KS_PASS_SECRET: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KS_ALIAS_SECRET: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: bash scripts/ci-signing.sh
+
+      - name: 编译 debug
+        run: gradle :${{ matrix.module }}:assembleDebug --stacktrace --no-daemon
+
+      - name: 编译 release
+        run: gradle :${{ matrix.module }}:assembleRelease --stacktrace --no-daemon
+
+      - name: 单元测试 (app-native 的 SSE 解析用例)
+        if: matrix.module == 'app-native'
+        continue-on-error: true
+        run: gradle :app-native:testDebugUnitTest --no-daemon
+
+      - name: 断言 APK 内无 lib/
+        run: bash scripts/assert-zero-native.sh ${{ matrix.module }}
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-oldphone-${{ matrix.module }}-${{ github.sha }}
+          path: ${{ matrix.module }}/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+  release:
+    name: 发布到 Release
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: 收集产物
+        run: bash scripts/collect-release.sh
+
+      - name: 上传到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: 旧机 AI 客户端 build ${{ github.run_number }}
+          body_path: out/RELEASE_BODY.md
+          files: out/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_refresh"
+        android:orderInCategory="10"
+        android:title="@string/action_refresh"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_ua"
+        android:orderInCategory="20"
+        android:title="@string/action_ua"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_clear_cookie"
+        android:orderInCategory="30"
+        android:title="@string/action_clear_cookie"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_downloads"
+        android:orderInCategory="40"
+        android:title="@string/action_downloads"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_edit_url"
+        android:orderInCategory="50"
+        android:title="@string/action_edit_url"
+        app:showAsAction="never" />
+</menu>

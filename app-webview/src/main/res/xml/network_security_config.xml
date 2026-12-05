@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 8.1 (API 27) 默认禁止明文 http；部分 AI 站点仍会请求 http 静态资源，
+  这里对全部域名放开明文，并信任系统与用户 CA（便于内网反代自签证书调试）。
+  生产环境若只接 https，可把 cleartextTrafficPermitted 改回 false。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

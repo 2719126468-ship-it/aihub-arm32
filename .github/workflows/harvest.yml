@@ -1,0 +1,53 @@
+name: harvest-official-abi
+
+# 取证 job：下载四家官方 APK，实测它们带哪些 ABI。
+#
+# 存在的意义：把「官方包只有 arm64-v8a，所以 32 位旧机装不上」这件事
+# 变成 CI 里可复现的证据，而不是一句口头结论。
+# 下载源会变，所以整个 job 允许失败，日志照样上传。
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: qianwen,  pkg: com.aliyun.tongyi }
+          - { name: yuanbao,  pkg: com.tencent.hunyuan.app.chat }
+          - { name: kimi,     pkg: com.moonshot.kimichat }
+          - { name: zhipu,    pkg: com.zhipuai.qingyan }
+          - { name: bilibili, pkg: tv.danmaku.bili }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安装工具
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip aapt zip
+
+      - name: 下载官方 APK
+        run: bash scripts/harvest-download.sh '${{ matrix.pkg }}'
+
+      - name: 实测 ABI 生成报告
+        run: bash scripts/harvest-report.sh '${{ matrix.name }}' '${{ matrix.pkg }}'
+
+      - name: 上传取证报告
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-abi-${{ matrix.name }}
+          path: report.md
+          if-no-files-found: warn

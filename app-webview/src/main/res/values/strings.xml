@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI 聚合</string>
+    <string name="tab_qianwen">千问</string>
+    <string name="tab_yuanbao">元宝</string>
+    <string name="tab_kimi">Kimi</string>
+    <string name="tab_zhipu">智谱</string>
+    <string name="tab_custom">自定义</string>
+
+    <string name="action_refresh">刷新</string>
+    <string name="action_ua">切换 UA</string>
+    <string name="action_clear_cookie">清除 Cookie</string>
+    <string name="action_downloads">下载管理</string>
+    <string name="action_edit_url">修改地址</string>
+
+    <string name="error_title">页面加载失败</string>
+    <string name="retry">重试</string>
+    <string name="hint_url">https://example.com</string>
+</resources>

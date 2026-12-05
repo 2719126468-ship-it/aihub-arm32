@@ -1,0 +1,80 @@
+// 次交付物：原生对话客户端（OkHttp + 手写 SSE）
+// 与 app-webview 完全独立的模块，互不影响编译。
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.oldphone.aihub.chat'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.oldphone.aihub.native'
+        minSdk 21
+        // 与 app-webview 保持一致：33 更贴合旧机 WebView/网络栈行为
+        targetSdk 33
+        versionCode 1
+        versionName '0.1.0-alpha'
+
+        // 零 native 库：同样显式列出全 ABI，实际不产出 .so
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+        viewBinding false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    signingConfigs {
+        if (System.getenv('RELEASE_STORE_FILE') != null) {
+            release {
+                storeFile file(System.getenv('RELEASE_STORE_FILE'))
+                storePassword System.getenv('RELEASE_STORE_PASSWORD') ?: ''
+                keyAlias System.getenv('RELEASE_KEY_ALIAS') ?: 'aihub'
+                keyPassword System.getenv('RELEASE_KEY_PASSWORD') ?: System.getenv('RELEASE_STORE_PASSWORD') ?: ''
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig System.getenv('RELEASE_STORE_FILE') != null ? signingConfigs.release : signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+
+    // 网络：OkHttp 4.x（纯 Java，无 .so）
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+
+    // SSE 解析纯手写，不引入 okhttp-sse 或任何额外 SSE 库
+
+    testImplementation 'junit:junit:4.13.2'
+}

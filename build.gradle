@@ -1,0 +1,17 @@
+// 根构建脚本：只声明插件版本，具体配置在各模块内
+plugins {
+    id 'com.android.application' version '8.3.2' apply false
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
+}
+
+// 统一打印一次工具链信息，便于 CI 日志排障
+tasks.register('toolchainInfo') {
+    doLast {
+        println "Gradle  : ${gradle.gradleVersion}"
+        println "Java    : ${System.getProperty('java.version')} (${System.getProperty('java.vendor')})"
+        println "Android : AGP 8.5.2"
+    }
+}

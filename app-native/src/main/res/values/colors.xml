@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#FF2F6FED</color>
+    <color name="brand_dark">#FF1B4FBF</color>
+    <color name="bubble_user">#FF2F6FED</color>
+    <color name="bubble_assistant">#FFF1F3F6</color>
+    <color name="text_on_brand">#FFFFFFFF</color>
+</resources>

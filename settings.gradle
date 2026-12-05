@@ -1,0 +1,23 @@
+// 全局仓库与模块声明：只用 google() + mavenCentral()，不引入任何第三方插件仓库
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'ai-oldphone-hub'
+
+// 主交付物：纯 Java WebView 壳，零 native 库
+include ':app-webview'
+// 次交付物：OkHttp + 手写 SSE 的原生对话客户端
+include ':app-native'

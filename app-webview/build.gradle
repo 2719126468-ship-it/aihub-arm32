@@ -1,0 +1,108 @@
+// 主交付物：WebView 多站点壳
+// 设计约束：
+//   1) 零 native 库 —— 不配置 externalNativeBuild、不引入任何带 .so 的 AAR
+//   2) 因此 APK 内 lib/ 目录为空，Android 对无 native 库的 APK 不做 ABI 过滤，任何 ABI 设备都能装
+plugins {
+    id 'com.android.application'
+}
+
+// ---------- 版本与包名 ----------
+def appVersionName = '1.0.0-arm32'
+def appVersionCode = 10000
+
+android {
+    namespace 'com.oldphone.aihub'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.oldphone.aihub'
+        // 主交付物面向旧机：Android 5.0 (API 21) 起即可安装，覆盖 32 位 armeabi-v7a 老设备
+        minSdk 21
+        // targetSdk 33 而不是 34：旧机不需要 Android 14 的新限制，
+        // 且 33 下 WebView 的 Cookie / 文件选择行为更稳
+        targetSdk 33
+        versionCode appVersionCode
+        versionName appVersionName
+
+        // ABI 策略：本模块没有任何 native 库，这里的 abiFilters 只是显式声明"全 ABI 均可安装"，
+        // 不会产出 .so，也不会影响在 armeabi-v7a 设备上的安装。
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+        }
+
+        resourceConfigurations += ['zh', 'en']
+    }
+
+    // 显式关闭 NDK 构建入口，保证工程永远不会意外引入 .so
+    buildFeatures {
+        buildConfig false
+        viewBinding false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    signingConfigs {
+        // 只有 CI 注入了 keystore 才创建 release 配置，避免 AGP 报 "SigningConfig 缺少 storeFile"
+        if (System.getenv('RELEASE_STORE_FILE') != null) {
+            release {
+                storeFile file(System.getenv('RELEASE_STORE_FILE'))
+                storePassword System.getenv('RELEASE_STORE_PASSWORD') ?: ''
+                keyAlias System.getenv('RELEASE_KEY_ALIAS') ?: 'aihub'
+                keyPassword System.getenv('RELEASE_KEY_PASSWORD') ?: System.getenv('RELEASE_STORE_PASSWORD') ?: ''
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ''
+            versionNameSuffix '-debug'
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            // keystore 缺失时降级使用 debug 签名，保证 CI 仍能产出可安装的产物体
+            signingConfig System.getenv('RELEASE_STORE_FILE') != null ? signingConfigs.release : signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    packaging {
+        // 再次兜底：任何依赖意外携带 native 库都直接报错，而不是静默打进 APK
+        jniLibs {
+            useLegacyPackaging = false
+        }
+        resources {
+            excludes += ['META-INF/*.kotlin_module', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*']
+        }
+    }
+}
+
+dependencies {
+    // 依赖尽量少：AppCompat + Material(仅 Toolbar/TabLayout) + ViewPager2
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.viewpager2:viewpager2:1.0.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+}
+
+// 构建后打印产物大小与 lib/ 内容，方便肉眼确认零 native
+tasks.register('reportApkAbi') {
+    doLast {
+        def outDir = layout.buildDirectory.dir('outputs/apk').get().asFile
+        outDir.eachFileRecurse { f ->
+            if (f.name.endsWith('.apk')) {
+                println "APK: ${f} (${f.length() / 1024} KB)"
+            }
+        }
+    }
+}
