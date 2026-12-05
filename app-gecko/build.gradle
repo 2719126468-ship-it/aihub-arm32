@@ -29,8 +29,12 @@ android {
         // GeckoView 的 AAR 只有 armeabi-v7a 一份 jni，
         // 显式收窄到 v7a：任何含 armeabi-v7a 的设备（包括 arm64 机型）都能装，
         // 且 APK 里不会出现空的 arm64-v8a/lib 目录干扰安装器。
+        // 双 ABI。原方案只打 armeabi-v7a，在 arm64 设备（比如这台实测的 aarch64/Android 10）
+        // 上会强制以 32 位进程加载 Gecko，而 Gecko 的 32 位内容进程在这类 ROM 上极易
+        // native 段错误（外部 logcat 又被 SELinux 掐断，表现成「点了就消失」）。
+        // 所以两个 ABI 都打：64 位设备自动用 arm64-v8a 的那套 .so。
         ndk {
-            abiFilters 'armeabi-v7a'
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
         }
 
         resourceConfigurations += ['zh', 'en']
@@ -102,7 +106,10 @@ android {
 
 dependencies {
     // 引擎本体：只取 armeabi-v7a 这份（73.4 MB，12 个 .so + omni.ja）
-    implementation 'org.mozilla.geckoview:geckoview-armeabi-v7a:128.0.20240725162350'
+    // 引擎本体。用 omni（全 ABI 合集，275 MB AAR）：
+    // 独立 ABI 构件（geckoview-arm64-v8a 等）只有 AAR 没有配套 POM，Gradle 解析会失败（实测）。
+    // 只要在 abiFilters 里限定两个 ABI，AGP 会把其余 ABI 从 jni/ 剪掉，不会白增体积。
+    implementation 'org.mozilla.geckoview:geckoview:128.0.20240725162350'
 
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.android.material:material:1.11.0'

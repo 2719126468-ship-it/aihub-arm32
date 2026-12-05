@@ -11,4 +11,4 @@ captures/
 keystore.properties
 /release/
 !.github/
-repo/.gecko-verify/
+.gecko-verify/

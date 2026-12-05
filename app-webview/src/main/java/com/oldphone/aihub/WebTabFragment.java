@@ -59,6 +59,8 @@ public class WebTabFragment extends Fragment {
     private boolean desktopUa;
     private String lastUrl;
     private boolean loadedOnce;
+    /** 滚动位置是否已恢复过（每个 View 生命周期只恢复一次） */
+    private boolean scrollRestored;
 
     public static WebTabFragment newInstance(int index) {
         WebTabFragment f = new WebTabFragment();
@@ -95,7 +97,10 @@ public class WebTabFragment extends Fragment {
         errorText = view.findViewById(R.id.error_text);
         FrameLayout holder = view.findViewById(R.id.web_holder);
 
-        webView = new WebView(requireContext().getApplicationContext());
+        // 必须用 Activity context。用 getApplicationContext() 建 WebView 会丢掉窗口与主题关联，
+        // 部分 ROM 上直接抛 BadTokenException 或主题解析失败（本机 EMUI 系实测闪退）。
+        // 生命周期由 onDestroyView 的 destroy() 保证，不会泄漏 Activity。
+        webView = new WebView(requireContext());
         holder.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -179,12 +184,47 @@ public class WebTabFragment extends Fragment {
                 if (url != null) {
                     settings.setTabUrl(tab.id, url);
                 }
-                // 恢复滚动位置（仅首次加载后恢复一次，避免与 SPA 自身滚动冲突）
-                int y = settings.getScrollY(tab.id);
-                if (y > 0) {
-                    view.post(() -> view.scrollTo(0, y));
-                    settings.setScrollY(tab.id, 0);
+                // 恢复滚动位置。
+                // 原来的实现有 bug：先调 setScrollY(tab.id, 0) 把存档清掉了，
+                // 而 persistState() 里存的又是 webView.getScrollY()，两者互相覆盖，
+                // 实际效果是「存了永远读不到」。这里只在真正跑过一次 load 之后恢复一次。
+                if (!scrollRestored) {
+                    scrollRestored = true;
+                    final int y = settings.getScrollY(tab.id);
+                    if (y > 0) {
+                        view.post(() -> {
+                            try {
+                                view.scrollTo(0, y);
+                            } catch (Throwable ignored) {
+                            }
+                        });
+                    }
                 }
+            }
+
+            /**
+             * 渲染进程崩溃处理。
+             *
+             * 不重写这个方法的话，渲染进程一死（OOM / 站点脚本把 renderer 打崩），
+             * 整个 WebView 变成一块白板，用户只能杀 App。32 位进程地址空间紧张时这是常态。
+             * 返回 true 表示「我自己处理了」，系统不会把整个 App 一起干掉。
+             */
+            @TargetApi(Build.VERSION_CODES.O)
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                showError("页面渲染进程已退出（" + (detail.didCrash() ? "崩溃" : "被系统回收") + "）\n点重试重新加载");
+                try {
+                    FrameLayout parent = (FrameLayout) view.getParent();
+                    if (parent != null) {
+                        parent.removeView(view);
+                    }
+                } catch (Throwable ignored) {
+                }
+                view.destroy();
+                if (webView == view) {
+                    webView = null;
+                }
+                return true;
             }
 
             @Override
@@ -293,6 +333,40 @@ public class WebTabFragment extends Fragment {
      *
      * @return true 表示已被本方法处理（WebView 不再加载）
      */
+    /**
+     * 判断某个 host 是否应留在当前页签的 WebView 里。
+     *
+     * 规则：与页签默认域同域（含子域）就留下；再白名单放行几类「必须内嵌」的登录/静态域，
+     * 其余一律外抛系统浏览器 —— 否则 OAuth 回调会被困死。
+     */
+    private boolean isInAppHost(String host) {
+        String base = tab.hostOf(tab.defaultUrl).toLowerCase();
+        if (!base.isEmpty()) {
+            // 同域或子域
+            if (host.equals(base) || host.endsWith("." + base)) {
+                return true;
+            }
+            // 主域相同（如 www.qianwen.com 与 chat-side.qianwen.com 共享 qianwen.com）
+            String root = base.startsWith("www.") ? base.substring(4) : base;
+            if (host.equals(root) || host.endsWith("." + root)) {
+                return true;
+            }
+        }
+        // 这些域必须内嵌，外抛会导致登录链断掉
+        String[] allow = {
+                "passport.taobao.com", "login.taobao.com", "login.m.taobao.com",
+                "open.weixin.qq.com", "res.wx.qq.com", "wx.qq.com",
+                "graph.qq.com", "ptlogin2.qq.com",
+                "accounts.google.com", "challenges.cloudflare.com"
+        };
+        for (String d : allow) {
+            if (host.equals(d) || host.endsWith("." + d)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean handleUrl(WebView view, String url) {
         if (url == null) {
             return false;
@@ -301,9 +375,25 @@ public class WebTabFragment extends Fragment {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
 
         if ("http".equals(scheme) || "https".equals(scheme)) {
-            // 同站导航继续在 WebView 内进行
-            return false;
+            // 放行规则要收窄到「本页签所属域名的同域」或「明确允许的第三方登录域」，
+            // 不能像原来那样「只要是 http(s) 就一律吃下」——
+            // 那会把支付宝/微信/QQ 的 OAuth 回调全困在 WebView 里，登录永远走不完。
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+            if (host.isEmpty() || isInAppHost(host)) {
+                return false;
+            }
+            // 其它域的 http(s)：先试系统浏览器，失败再退回来内嵌打开
+            try {
+                Intent out = new Intent(Intent.ACTION_VIEW, uri);
+                out.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                requireContext().startActivity(out);
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
         }
+
+        // 非 http(s)：外抛给系统处理（支付宝/微信/应用市场/电话/邮件…）
 
         // 非 http(s)：外抛给系统处理（支付宝/微信/应用市场/电话/邮件…）
         try {

@@ -847,8 +847,9 @@
 
     defineGetter([window], 'outerWidth', innerOf('innerWidth', 1920));
     defineGetter([window], 'outerHeight', innerOf('innerHeight', 969));
-    defineGetter([window], 'outerScreenX', function outerScreenX() { return 0; });
-    defineGetter([window], 'outerScreenY', function outerScreenY() { return 0; });
+    // 注意：**不要**造 outerScreenX / outerScreenY —— Chrome 上根本没有这两个属性
+    // （实测注入后会出现在 Object.getOwnPropertyNames(window) 里，属于自造指纹）。
+    // screenX / screenY 在 Chrome 上是存在的，覆盖成 0 是安全的。
     defineGetter([window], 'screenX', function screenX() { return 0; });
     defineGetter([window], 'screenY', function screenY() { return 0; });
   } catch (e) {}

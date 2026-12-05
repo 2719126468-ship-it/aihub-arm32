@@ -54,8 +54,11 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        CrashLog.checkpoint(this, "MainActivity.onCreate 进入");
         super.onCreate(savedInstanceState);
+        CrashLog.checkpoint(this, "super.onCreate 完成");
         setContentView(R.layout.activity_main);
+        CrashLog.checkpoint(this, "setContentView 完成");
 
         settings = new Settings(this);
 
