@@ -23,6 +23,8 @@
 
 所以本仓库不碰官方 APK 的 native 层，改走下面两条路。
 
+取证数据与复现步骤见 [`docs/OFFICIAL-ABI.md`](docs/OFFICIAL-ABI.md)（含 CI 里可复现的 harvest job）。
+
 ## 二、两个产出
 
 | 模块 | 性质 | minSdk | native 库 | 32 位可装 |
