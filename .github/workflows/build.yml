@@ -42,8 +42,11 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - name: 安装 Android SDK
-        uses: android-actions/setup-android@v3
+      # ubuntu-latest 自带 Android SDK（/usr/local/lib/android/sdk），
+      # 不要再调 android-actions/setup-android@v3 —— 它会执行 sdkmanager tools，
+      # 而新版 cmdline-tools 已经没有 tools 这个包，直接 exit 1（实测踩过）。
+      - name: 准备 Android SDK
+        run: bash scripts/ci-android-sdk.sh
 
       - name: 安装 Gradle ${{ env.GRADLE_VERSION }}
         uses: gradle/actions/setup-gradle@v4
