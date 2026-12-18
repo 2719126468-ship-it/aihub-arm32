@@ -50,4 +50,5 @@ jobs:
         with:
           name: official-abi-${{ matrix.name }}
           path: report.md
+          retention-days: 3
           if-no-files-found: warn
