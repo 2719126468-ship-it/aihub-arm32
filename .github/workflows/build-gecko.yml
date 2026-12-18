@@ -88,4 +88,4 @@ jobs:
           name: ai-oldphone-gecko-${{ github.sha }}
           path: ${{ env.GECKO_MODULE }}/build/outputs/apk/**/*.apk
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 3
